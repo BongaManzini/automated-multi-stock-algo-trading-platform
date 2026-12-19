@@ -6,13 +6,20 @@
 import { Candle, OHLCV, Strategy, StrategyParameters, Order, Position, Portfolio, OrderSide } from '../types';
 import { computeAllIndicators } from './indicators';
 
-export const TICKER_INFO: Record<string, { name: string; initPrice: number; volatility: number }> = {
-  AAPL: { name: 'Apple Inc.', initPrice: 175.50, volatility: 0.0015 },
-  MSFT: { name: 'Microsoft Corp.', initPrice: 415.20, volatility: 0.0012 },
-  TSLA: { name: 'Tesla Inc.', initPrice: 185.10, volatility: 0.0035 },
-  NVDA: { name: 'NVIDIA Corp.', initPrice: 875.40, volatility: 0.0040 },
-  BTC_USD: { name: 'Bitcoin / USD', initPrice: 65200.00, volatility: 0.0060 },
+export const TICKER_INFO: Record<string, { name: string; initPrice: number; volatility: number; category: 'stock' | 'index' | 'crypto' }> = {
+  SPY: { name: 'SPDR S&P 500 ETF Trust', initPrice: 512.40, volatility: 0.0008, category: 'index' },
+  QQQ: { name: 'Invesco QQQ Trust (Nasdaq 100)', initPrice: 442.80, volatility: 0.0011, category: 'index' },
+  DIA: { name: 'SPDR Dow Jones Industrial ETF', initPrice: 395.10, volatility: 0.0007, category: 'index' },
+  AAPL: { name: 'Apple Inc.', initPrice: 175.50, volatility: 0.0015, category: 'stock' },
+  MSFT: { name: 'Microsoft Corp.', initPrice: 415.20, volatility: 0.0012, category: 'stock' },
+  TSLA: { name: 'Tesla Inc.', initPrice: 185.10, volatility: 0.0035, category: 'stock' },
+  NVDA: { name: 'NVIDIA Corp.', initPrice: 875.40, volatility: 0.0040, category: 'stock' },
+  AMZN: { name: 'Amazon.com, Inc.', initPrice: 185.10, volatility: 0.0016, category: 'stock' },
+  META: { name: 'Meta Platforms, Inc.', initPrice: 470.60, volatility: 0.0022, category: 'stock' },
+  BTC_USD: { name: 'Bitcoin / USD', initPrice: 65200.00, volatility: 0.0060, category: 'crypto' },
+  ETH_USD: { name: 'Ethereum / USD', initPrice: 3450.00, volatility: 0.0055, category: 'crypto' },
 };
+
 
 /**
  * Generates seed data for a given stock ticker

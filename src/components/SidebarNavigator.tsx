@@ -44,24 +44,35 @@ import { PriceAlert } from '../App';
 
 // Define the Ticker metadata locally
 export const TICKER_INFO: Record<string, { name: string; initPrice: number; volatilityMultiplier: number }> = {
+  SPY: { name: 'SPDR S&P 500 ETF Trust', initPrice: 512.40, volatilityMultiplier: 0.20 },
+  QQQ: { name: 'Invesco QQQ Trust (Nasdaq 100)', initPrice: 442.80, volatilityMultiplier: 0.25 },
+  DIA: { name: 'SPDR Dow Jones Industrial ETF', initPrice: 395.10, volatilityMultiplier: 0.18 },
   AAPL: { name: 'Apple Inc.', initPrice: 175.50, volatilityMultiplier: 0.35 },
   TSLA: { name: 'Tesla Motors', initPrice: 210.20, volatilityMultiplier: 0.85 },
   MSFT: { name: 'Microsoft Corp.', initPrice: 415.10, volatilityMultiplier: 0.25 },
   NVDA: { name: 'NVIDIA Corp.', initPrice: 875.00, volatilityMultiplier: 1.20 },
+  AMZN: { name: 'Amazon.com, Inc.', initPrice: 185.10, volatilityMultiplier: 0.38 },
+  META: { name: 'Meta Platforms, Inc.', initPrice: 470.60, volatilityMultiplier: 0.50 },
   COIN: { name: 'Coinbase Global', initPrice: 242.40, volatilityMultiplier: 1.50 },
+  BTC_USD: { name: 'Bitcoin / USD', initPrice: 65200.00, volatilityMultiplier: 1.60 },
+  ETH_USD: { name: 'Ethereum / USD', initPrice: 3450.00, volatilityMultiplier: 1.45 },
 };
 
 const POPULAR_NAMES: Record<string, string> = {
+  SPY: 'SPDR S&P 500 ETF Trust',
+  QQQ: 'Invesco QQQ Trust (Nasdaq 100)',
+  DIA: 'SPDR Dow Jones Industrial ETF',
   AAPL: 'Apple Inc.',
   TSLA: 'Tesla Motors',
   MSFT: 'Microsoft Corp.',
   NVDA: 'NVIDIA Corp.',
-  COIN: 'Coinbase Global',
-  BTC_USD: 'Bitcoin / USD',
-  GOOG: 'Alphabet Inc. (Class C)',
-  GOOGL: 'Alphabet Inc. (Class A)',
   AMZN: 'Amazon.com, Inc.',
   META: 'Meta Platforms, Inc.',
+  COIN: 'Coinbase Global',
+  BTC_USD: 'Bitcoin / USD',
+  ETH_USD: 'Ethereum / USD',
+  GOOG: 'Alphabet Inc. (Class C)',
+  GOOGL: 'Alphabet Inc. (Class A)',
   NFLX: 'Netflix, Inc.',
 };
 
@@ -112,6 +123,13 @@ interface SidebarNavigatorProps {
   realizedPnLByTicker: Record<string, number>;
   activeTab?: 'market' | 'terminal' | 'agents' | 'broker' | 'health';
   setActiveTab?: (tab: 'market' | 'terminal' | 'agents' | 'broker' | 'health') => void;
+  brokerStatus?: {
+    connected: boolean;
+    isLive: boolean;
+    account?: any;
+    error?: string;
+  };
+  onSyncBroker?: () => Promise<boolean>;
 }
 
 export default function SidebarNavigator({
@@ -147,6 +165,8 @@ export default function SidebarNavigator({
   realizedPnLByTicker,
   activeTab: propActiveTab,
   setActiveTab: propSetActiveTab,
+  brokerStatus,
+  onSyncBroker,
 }: SidebarNavigatorProps) {
   // Local active tab states
   const [localActiveTab, setLocalActiveTab] = useState<'market' | 'terminal' | 'agents' | 'broker' | 'health'>('market');
@@ -1128,7 +1148,7 @@ export async function executeBrokerOrder(order: { ticker: string, quantity: numb
                   </label>
                   <input
                     type="text"
-                    placeholder="MOCK_API_KEY_XXXXXXXX"
+                    placeholder="e.g. PKXXXXXXXXXXXXXXXXXX"
                     value={brokerConfig.apiKey}
                     onChange={(e) => setBrokerConfig({ ...brokerConfig, apiKey: e.target.value })}
                     className="w-full bg-panel-inner-bg border border-panel-border rounded-lg px-2.5 py-1.5 font-mono text-panel-heading focus:outline-none focus:border-indigo-500 transition text-[11px]"
@@ -1138,12 +1158,79 @@ export async function executeBrokerOrder(order: { ticker: string, quantity: numb
                   <label className="text-[9.5px] font-bold text-panel-subtext uppercase font-mono">API Secret Key</label>
                   <input
                     type="password"
-                    placeholder="••••••••••••••••"
+                    placeholder="••••••••••••••••••••••••••••••••"
                     value={brokerConfig.apiSecret}
                     onChange={(e) => setBrokerConfig({ ...brokerConfig, apiSecret: e.target.value })}
                     className="w-full bg-panel-inner-bg border border-panel-border rounded-lg px-2.5 py-1.5 font-mono text-panel-heading focus:outline-none focus:border-indigo-500 transition text-[11px]"
                   />
                 </div>
+
+                {/* Connection Verification Button */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (onSyncBroker) {
+                        const success = await onSyncBroker();
+                        if (success) {
+                          alert('✅ Successfully authenticated and connected to your Alpaca account!');
+                        } else {
+                          alert('⚠️ Could not connect to Alpaca. Please verify your Key ID, Secret, and Live/Sandbox toggle.');
+                        }
+                      }
+                    }}
+                    className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-mono text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  >
+                    <Radio size={14} className={brokerStatus?.connected ? "animate-pulse text-emerald-400" : ""} />
+                    <span>{brokerStatus?.connected ? "Re-Verify Live Broker Connection" : "⚡ Verify & Connect Real Broker"}</span>
+                  </button>
+                </div>
+
+                {/* Live Account Verification Card */}
+                {brokerStatus?.connected && brokerStatus.account ? (
+                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl space-y-2 text-xs font-mono">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-emerald-400 uppercase flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                        Live Broker Verified
+                      </span>
+                      <span className="text-[9px] px-1.5 py-0.2 bg-emerald-950/60 text-emerald-300 rounded border border-emerald-500/30">
+                        {brokerStatus.isLive ? '🔴 LIVE REAL CAPITAL' : '🟢 ALPACA REAL PAPER'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                      <div>
+                        <span className="text-[9px] text-panel-subtext block">Account Number</span>
+                        <span className="font-bold text-panel-heading">{brokerStatus.account.accountNumber}</span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] text-panel-subtext block">Buying Power</span>
+                        <span className="font-bold text-emerald-400">${Number(brokerStatus.account.buyingPower).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] text-panel-subtext block">Liquid Cash</span>
+                        <span className="font-bold text-panel-heading">${Number(brokerStatus.account.cash).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] text-panel-subtext block">Portfolio Value</span>
+                        <span className="font-bold text-indigo-400">${Number(brokerStatus.account.portfolioValue).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-2.5 bg-panel-inner-bg border border-panel-border rounded-xl text-[10px] text-panel-subtext space-y-1">
+                    <div className="flex items-center gap-1 font-bold text-panel-heading">
+                      <Info size={12} className="text-indigo-400" />
+                      <span>How to connect real markets in 60s:</span>
+                    </div>
+                    <ol className="list-decimal pl-4 space-y-0.5 leading-tight">
+                      <li>Create a free account at <strong className="text-panel-heading">alpaca.markets</strong>.</li>
+                      <li>In your Alpaca dashboard, toggle to <strong className="text-emerald-400">Paper Trading</strong> (risk-free real market feeds &amp; fills) or <strong className="text-rose-400">Live Trading</strong>.</li>
+                      <li>Click <em>"Generate API Keys"</em> and paste your Key ID &amp; Secret Key above.</li>
+                    </ol>
+                  </div>
+                )}
               </div>
 
               {/* Modular Connection Code Generator */}

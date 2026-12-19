@@ -145,3 +145,26 @@ export interface AgentLog {
   timestamp: string;
 }
 
+export type AssetCategory = 'stock' | 'index' | 'crypto';
+
+export interface AssetOpportunity {
+  ticker: string;
+  name: string;
+  category: AssetCategory;
+  price: number;
+  change24h: number;
+  rsi: number;
+  macdHistogram: number;
+  trend: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  score: number; // 0 to 100
+  signal: 'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL';
+  conservativeTarget: number;
+  extendedTarget: number;
+  stopLossPrice: number;
+  riskRewardRatio: number;
+  projectedProfitPercent: number;
+  projectedRiskPercent: number;
+  winProbability: number;
+}
+
+

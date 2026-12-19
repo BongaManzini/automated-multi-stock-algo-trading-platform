@@ -70,10 +70,13 @@ export default function GlobalSidebar({
 
   const navItems = [
     { label: '📊 Single High-Depth Cockpit', id: 'cockpit-section' },
+    { label: '📡 TradingView Pro & Webhooks', id: 'tradingview-section' },
+    { label: '🎯 Opportunity & Profit Analyzer', id: 'opportunity-analyzer-section' },
     { label: '🔲 4-Way Multi-Chart Matrix', id: 'matrix-section' },
     { label: '🔬 Visual Strategy Builder', id: 'strategy-builder-panel' },
     { label: '📈 Quantitative Backtester', id: 'strategy-backtester-container' },
     { label: '⚡ Execution Blotter & Risk', id: 'execution-blotter-section' },
+    { label: '🔌 Real Broker Desk & Keys', id: 'broker-section' },
   ];
 
   const handleScrollToSection = (id: string) => {

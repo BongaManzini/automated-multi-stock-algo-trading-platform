@@ -38,7 +38,9 @@ import {
   Grid,
   Sliders,
   Award,
-  Crosshair
+  Crosshair,
+  Compass,
+  Radio
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -49,10 +51,10 @@ import {
   Tooltip, 
   CartesianGrid, 
   Bar, 
-  ReferenceLine,
-  Scatter,
-  Area,
-  Cell
+  ReferenceLine, 
+  Scatter, 
+  Area, 
+  Cell 
 } from 'recharts';
 
 import { Candle, Strategy, Order, Position, Portfolio, BrokerConfig, AgentLog, OHLCV } from './types';
@@ -67,7 +69,10 @@ import GlobalSidebar from './components/GlobalSidebar';
 import StackedOscillators from './components/StackedOscillators';
 import MultiChartMatrix from './components/MultiChartMatrix';
 import ExecutionBlotter from './components/ExecutionBlotter';
+import { OpportunityAnalyzer } from './components/OpportunityAnalyzer';
 import { FeatureGuideModal } from './components/FeatureGuideModal';
+import TradingViewChart from './components/TradingViewChart';
+import TradingViewWebhookModal from './components/TradingViewWebhookModal';
 
 // Firebase Integrations
 import { auth } from './lib/firebase';
@@ -86,16 +91,20 @@ import {
 import AuthScreen from './components/AuthScreen';
 
 const POPULAR_NAMES: Record<string, string> = {
+  SPY: 'SPDR S&P 500 ETF Trust',
+  QQQ: 'Invesco QQQ Trust (Nasdaq 100)',
+  DIA: 'SPDR Dow Jones Industrial ETF',
   AAPL: 'Apple Inc.',
   TSLA: 'Tesla Motors',
   MSFT: 'Microsoft Corp.',
   NVDA: 'NVIDIA Corp.',
-  COIN: 'Coinbase Global',
-  BTC_USD: 'Bitcoin / USD',
-  GOOG: 'Alphabet Inc. (Class C)',
-  GOOGL: 'Alphabet Inc. (Class A)',
   AMZN: 'Amazon.com, Inc.',
   META: 'Meta Platforms, Inc.',
+  COIN: 'Coinbase Global',
+  BTC_USD: 'Bitcoin / USD',
+  ETH_USD: 'Ethereum / USD',
+  GOOG: 'Alphabet Inc. (Class C)',
+  GOOGL: 'Alphabet Inc. (Class A)',
   NFLX: 'Netflix, Inc.',
 };
 
@@ -250,6 +259,8 @@ export default function App() {
   });
 
   // Chart, Timeframe, Zoom and Navigation states
+  const [chartEngine, setChartEngine] = useState<'quant' | 'tradingview'>('quant');
+  const [isTvWebhookModalOpen, setIsTvWebhookModalOpen] = useState<boolean>(false);
   const [timeframe, setTimeframe] = useState<'1m' | '5m' | '15m' | '1h' | '1d'>('5m');
   const [chartType, setChartType] = useState<'line' | 'area' | 'bar' | 'candlestick' | 'heikin-ashi'>('candlestick');
   const [zoomCount, setZoomCount] = useState<number>(45); // number of visible candles
@@ -315,6 +326,70 @@ export default function App() {
   brokerConfigRef.current = brokerConfig;
   strategyRef.current = strategy;
   enableAlertPopupsRef.current = enableAlertPopups;
+
+  // Real Broker Status & Live Sync
+  const [brokerStatus, setBrokerStatus] = useState<{
+    connected: boolean;
+    isLive: boolean;
+    account?: any;
+    error?: string;
+  }>({ connected: false, isLive: false });
+  const brokerStatusRef = useRef(brokerStatus);
+  brokerStatusRef.current = brokerStatus;
+
+  const syncBrokerAccount = useCallback(async () => {
+    try {
+      const headers: Record<string, string> = {};
+      if (brokerConfigRef.current.apiKey && !brokerConfigRef.current.apiKey.includes('your_')) {
+        headers['x-broker-key'] = brokerConfigRef.current.apiKey;
+        headers['x-broker-secret'] = brokerConfigRef.current.apiSecret;
+        headers['x-broker-live'] = String(brokerConfigRef.current.isLive);
+      }
+
+      const res = await fetch('/api/broker/account', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.connected && data.account) {
+          setBrokerStatus({
+            connected: true,
+            isLive: data.isLive,
+            account: data.account
+          });
+          setPortfolio(prev => ({
+            ...prev,
+            cash: data.account.cash,
+            is_live: data.isLive
+          }));
+
+          // Sync real open positions from broker
+          const posRes = await fetch('/api/broker/positions', { headers });
+          if (posRes.ok) {
+            const posData = await posRes.json();
+            if (posData.positions && posData.positions.length > 0) {
+              setPositions(posData.positions);
+            }
+          }
+          addLog(
+            'EXECUTION_BROKER',
+            'SUCCESS',
+            `Connected to real broker account (${data.isLive ? '🔴 LIVE REAL-MONEY' : '🟢 REAL-MARKET PAPER'}). Buying power: $${data.account.buyingPower.toLocaleString()}`
+          );
+          return true;
+        } else {
+          setBrokerStatus({ connected: false, isLive: brokerConfigRef.current.isLive, error: data.error });
+          return false;
+        }
+      }
+    } catch (err: any) {
+      setBrokerStatus({ connected: false, isLive: brokerConfigRef.current.isLive, error: err.message });
+      return false;
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    syncBrokerAccount();
+  }, [brokerConfig.apiKey, brokerConfig.isLive, syncBrokerAccount]);
 
   // Visual Overlays toggles
   const [showSMA, setShowSMA] = useState(true);
@@ -896,18 +971,73 @@ export default function App() {
   }
 
   // ----------------------------------------------------
-  // Execution Agent: Routes orders based on IS_LIVE check
+  // Execution Agent: Routes orders based on IS_LIVE & REAL BROKER check
   // ----------------------------------------------------
-  function executeOrder(ticker: string, side: 'BUY' | 'SELL', price: number, qty: number, reason: string) {
+  async function executeOrder(ticker: string, side: 'BUY' | 'SELL', price: number, qty: number, reason: string) {
     const isLive = brokerConfigRef.current.isLive;
-    const latency = Math.floor(Math.random() * 60) + 15; // simulate real connection latency
+    const isBrokerActive = brokerStatusRef.current.connected;
+    const latency = Math.floor(Math.random() * 60) + 15; // simulate connection latency
     const amount = Number((price * qty).toFixed(2));
 
     addLog(
       'EXECUTION_BROKER',
       'TRADE',
-      `Initializing payload array: ${side} ${qty} shares of ${ticker} @ $${price.toFixed(2)}. Latency: ${latency}ms. Routing to: ${isLive ? '🔴 LIVE REAL-EXCHANGE' : '🟢 SANDBOX SIMULATOR'}`
+      `Initializing payload array: ${side} ${qty} shares of ${ticker} @ $${price.toFixed(2)}. Routing destination: ${isBrokerActive ? (isLive ? '🔴 LIVE REAL-EXCHANGE' : '🟢 ALPACA REAL-MARKET PAPER') : '🟡 SANDBOX SIMULATOR'}`
     );
+
+    // Flow 1: If real broker is connected (Alpaca paper or live), dispatch real order!
+    if (isBrokerActive) {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (brokerConfigRef.current.apiKey && !brokerConfigRef.current.apiKey.includes('your_')) {
+          headers['x-broker-key'] = brokerConfigRef.current.apiKey;
+          headers['x-broker-secret'] = brokerConfigRef.current.apiSecret;
+          headers['x-broker-live'] = String(brokerConfigRef.current.isLive);
+        }
+
+        const res = await fetch('/api/broker/order', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ticker, side, qty, type: 'market', price })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const orderData = data.order;
+          const newOrder: Order = {
+            id: orderData.id,
+            ticker,
+            side,
+            type: 'MARKET',
+            price: orderData.price || price,
+            quantity: orderData.quantity || qty,
+            amount: Number(((orderData.price || price) * (orderData.quantity || qty)).toFixed(2)),
+            status: 'FILLED',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            is_live: data.isLive,
+            notes: `${reason} - Real Broker Order ID: ${orderData.id}`,
+            execution_latency_ms: data.latencyMs || latency
+          };
+
+          setOrders(prev => [newOrder, ...prev]);
+          addLog(
+            'EXECUTION_BROKER',
+            'SUCCESS',
+            `✅ Real Order Filled/Accepted by Broker! ID: ${orderData.id} | Status: ${orderData.status} | Latency: ${data.latencyMs || latency}ms`
+          );
+
+          // Update real balances from broker
+          syncBrokerAccount();
+          return;
+        } else {
+          const errData = await res.json().catch(() => ({ error: 'Order rejected by broker' }));
+          addLog('RISK_PORTFOLIO', 'WARNING', `⚠️ Real Broker Order Rejected: ${errData.error || res.statusText}`);
+          return;
+        }
+      } catch (err: any) {
+        addLog('EXECUTION_BROKER', 'WARNING', `Real broker communication error: ${err.message}. Routing to simulated ledger.`);
+      }
+    }
 
     // Validate if paper trading can afford it
     if (side === 'BUY' && portfolioRef.current.cash < amount) {
@@ -915,7 +1045,7 @@ export default function App() {
       return;
     }
 
-    // Process Ledger State Updates
+    // Flow 2: Process Ledger State Updates for Sandbox Simulation
     setTimeout(() => {
       const orderId = 'ORD-' + Math.random().toString(36).substring(3, 8).toUpperCase();
       const newOrder: Order = {
@@ -1756,8 +1886,8 @@ export default function App() {
         {/* Responsive Dual-Tier Dashboard Container */}
         <div className="flex flex-col lg:flex-row gap-6 items-start w-full">
           
-          {/* A. If we are on one of the SidebarNavigator tabs (Market Watch, Position Ledger, Live Auditing Logs) */}
-          {(activeSidebarTab === 'market-watch-section' || activeSidebarTab === 'positions-section' || activeSidebarTab === 'logs-section') && (
+          {/* A. If we are on one of the SidebarNavigator tabs (Market Watch, Position Ledger, Live Auditing Logs, Broker Desk) */}
+          {(activeSidebarTab === 'market-watch-section' || activeSidebarTab === 'positions-section' || activeSidebarTab === 'logs-section' || activeSidebarTab === 'broker-section') && (
             <div className="w-full bg-panel-bg border border-panel-border rounded-xl p-5 shadow-sm transition-colors duration-200 animate-fadeIn">
               <SidebarNavigator 
                 tickers={Object.keys(marketData)}
@@ -1794,16 +1924,20 @@ export default function App() {
                 smartStrategyRules={smartStrategyRules}
                 setSmartStrategyRules={setSmartStrategyRules}
                 realizedPnLByTicker={realizedPnLByTicker}
+                brokerStatus={brokerStatus}
+                onSyncBroker={syncBrokerAccount}
                 activeTab={
                   activeSidebarTab === 'market-watch-section' ? 'market' :
                   activeSidebarTab === 'positions-section' ? 'terminal' :
                   activeSidebarTab === 'logs-section' ? 'health' :
+                  activeSidebarTab === 'broker-section' ? 'broker' :
                   undefined
                 }
                 setActiveTab={(tab) => {
                   if (tab === 'market') setActiveSidebarTab('market-watch-section');
                   else if (tab === 'terminal') setActiveSidebarTab('positions-section');
                   else if (tab === 'health') setActiveSidebarTab('logs-section');
+                  else if (tab === 'broker') setActiveSidebarTab('broker-section');
                 }}
               />
             </div>
@@ -1859,6 +1993,21 @@ export default function App() {
                 >
                   <Grid size={13} />
                   Multi-Chart Matrix
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSidebarTab('opportunity-analyzer-section');
+                    addLog('DATA_INDICATOR', 'INFO', 'Switched to Asset Opportunity & What-If Profit Simulator.');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
+                    activeSidebarTab === 'opportunity-analyzer-section'
+                      ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm'
+                      : 'bg-panel-inner-bg text-panel-subtext hover:text-panel-heading hover:bg-panel-border border-panel-border'
+                  }`}
+                >
+                  <Compass size={13} />
+                  Opportunity Scanner
                 </button>
                 <div className="hidden sm:block h-5 w-[1px] bg-panel-border/60 mx-1"></div>
                 <button
@@ -2365,17 +2514,56 @@ export default function App() {
                 {/* Header Title with Active Metadata */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-panel-border pb-4">
                   <div>
-                    <h3 className="text-base font-bold text-panel-heading tracking-tight flex items-center gap-1.5">
-                      <Activity size={18} className="text-indigo-500 animate-pulse" />
-                      Interactive Real-Time Ticker Chart
-                    </h3>
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <h3 className="text-base font-bold text-panel-heading tracking-tight flex items-center gap-1.5">
+                        <Activity size={18} className="text-indigo-500 animate-pulse" />
+                        Interactive Real-Time Ticker Cockpit
+                      </h3>
+                      {/* Engine Switcher Pill Toggle */}
+                      <div className="flex items-center gap-1 bg-panel-inner-bg p-0.5 rounded-lg border border-panel-border ml-1">
+                        <button
+                          type="button"
+                          onClick={() => setChartEngine('quant')}
+                          className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition cursor-pointer ${
+                            chartEngine === 'quant'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'text-panel-subtext hover:text-panel-heading hover:bg-panel-border/60'
+                          }`}
+                        >
+                          <Cpu size={12} />
+                          <span>Quant Engine</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChartEngine('tradingview')}
+                          className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold transition cursor-pointer ${
+                            chartEngine === 'tradingview'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'text-panel-subtext hover:text-panel-heading hover:bg-panel-border/60'
+                          }`}
+                        >
+                          <Activity size={12} />
+                          <span>TradingView Pro</span>
+                        </button>
+                      </div>
+                    </div>
                     <p className="text-xs text-panel-subtext mt-0.5">
-                      Analyzing <span className="font-bold text-panel-heading">{selectedTicker}</span> ({TICKER_INFO[selectedTicker]?.name || POPULAR_NAMES[selectedTicker] || `${selectedTicker} Common Stock`}). Touch-drag to pan history, scroll mouse-wheel to zoom.
+                      Analyzing <span className="font-bold text-panel-heading">{selectedTicker}</span> ({TICKER_INFO[selectedTicker]?.name || POPULAR_NAMES[selectedTicker] || `${selectedTicker} Common Stock`}). {chartEngine === 'quant' ? 'Touch-drag to pan history, scroll mouse-wheel to zoom.' : 'Full interactive TradingView suite with technical indicators, drawing tools & alert triggers.'}
                     </p>
                   </div>
                   
                   {/* Active stock metrics row & alert analytics button */}
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsTvWebhookModalOpen(true)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-500 border border-indigo-500/30 text-xs font-bold transition cursor-pointer shadow-xs"
+                      title="Connect TradingView Alerts & Pine Script Webhooks"
+                    >
+                      <Radio size={13} className="text-indigo-500 animate-pulse" />
+                      <span>TV Webhooks</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setIsSummaryModalOpen(true)}
@@ -2398,12 +2586,22 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Comprehensive Toolbar Option Grid */}
-                <div className="flex flex-wrap items-center justify-between gap-4 bg-panel-inner-bg p-3 rounded-xl border border-panel-border text-xs w-full transition-colors">
-                  
-                  {/* Interval Toggles */}
-                  <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-[9px] text-panel-subtext font-mono uppercase font-bold mr-1.5">Interval:</span>
+                {chartEngine === 'tradingview' ? (
+                  <TradingViewChart
+                    ticker={selectedTicker}
+                    theme={theme}
+                    timeframe={timeframe}
+                    onOpenWebhookModal={() => setIsTvWebhookModalOpen(true)}
+                    onSelectTicker={(t) => setSelectedTicker(t)}
+                  />
+                ) : (
+                  <>
+                    {/* Comprehensive Toolbar Option Grid */}
+                    <div className="flex flex-wrap items-center justify-between gap-4 bg-panel-inner-bg p-3 rounded-xl border border-panel-border text-xs w-full transition-colors">
+                      
+                      {/* Interval Toggles */}
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <span className="text-[9px] text-panel-subtext font-mono uppercase font-bold mr-1.5">Interval:</span>
                     {(['1m', '5m', '15m', '1h', '1d'] as const).map((tf) => (
                       <button
                         key={tf}
@@ -3056,9 +3254,26 @@ export default function App() {
                     />
                   </div>
                 )}
-              </div>
+              </>
             )}
           </div>
+        )}
+      </div>
+      )}
+
+          {/* ========================================== */}
+          {/* 2.05 TRADINGVIEW PRO WORKSTATION SECTION   */}
+          {/* ========================================== */}
+          {activeSidebarTab === 'tradingview-section' && (
+            <div id="tradingview-section" className="w-full space-y-5">
+              <TradingViewChart
+                ticker={selectedTicker}
+                theme={theme}
+                timeframe={timeframe}
+                onOpenWebhookModal={() => setIsTvWebhookModalOpen(true)}
+                onSelectTicker={(t) => setSelectedTicker(t)}
+              />
+            </div>
           )}
 
           {/* ========================================== */}
@@ -3089,7 +3304,37 @@ export default function App() {
           )}
 
           {/* ========================================== */}
-          {/* 2.2 AUTOMATED EXECUTION & RISK BLOTTER    */}
+          {/* 2.2 ASSET OPPORTUNITY & WHAT-IF SIMULATOR  */}
+          {/* ========================================== */}
+          {activeSidebarTab === 'opportunity-analyzer-section' && (
+            <div id="opportunity-analyzer-section" className="w-full">
+              <OpportunityAnalyzer
+                marketData={marketData}
+                currentPrices={currentPrices}
+                portfolio={portfolio}
+                positions={positions}
+                automatedTickers={automatedTickers}
+                onToggleAutomatedTicker={(t) => {
+                  setAutomatedTickers((prev) => ({
+                    ...prev,
+                    [t]: !prev[t],
+                  }));
+                }}
+                onExecuteOrder={(t, side, price, qty, comment) => {
+                  executeOrder(t, side, price, qty, comment);
+                }}
+                onSelectTickerForCockpit={(t) => {
+                  setSelectedTicker(t);
+                  setWorkspaceLayout('single');
+                  setActiveSidebarTab('cockpit-section');
+                }}
+                formatPrice={formatPrice}
+              />
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* 2.3 AUTOMATED EXECUTION & RISK BLOTTER    */}
           {/* ========================================== */}
           {activeSidebarTab === 'execution-blotter-section' && (
             <div id="execution-blotter-section" className="w-full">
@@ -3821,6 +4066,14 @@ export default function App() {
           setViewDensity={setViewDensity}
           eli5Mode={eli5Mode}
           setEli5Mode={setEli5Mode}
+        />
+
+        {/* TradingView Webhook Bridge & Pine Script Desk */}
+        <TradingViewWebhookModal
+          isOpen={isTvWebhookModalOpen}
+          onClose={() => setIsTvWebhookModalOpen(false)}
+          selectedTicker={selectedTicker}
+          isBrokerLive={brokerStatus.isLive}
         />
       </div>
     </div>
