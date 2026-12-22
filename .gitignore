@@ -2,6 +2,9 @@ node_modules/
 build/
 dist/
 coverage/
+.gradle/
+kotlin/resources/common/algo_engine
+*.class
 .DS_Store
 *.log
 .env*

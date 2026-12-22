@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Algo Trading Terminal
+Comment=Standalone C++20 + Kotlin Multi-Broker Algorithmic Trading Terminal
+Exec=/bin/bash -c "cd '/media/bongamanzini/Windows/Coding Projects/01-Software-Engineering/Finance-Software/01-Projects/Automated-Multi-Stock-Algo-Trading' && ./launch-app.sh"
+Terminal=false
+Categories=Office;Finance;
