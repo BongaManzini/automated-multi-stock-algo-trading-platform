@@ -1,20 +1,37 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Automated Multi-Stock Algorithmic Trading Platform
 
-# Run and deploy your AI Studio app
+**Discipline:** Software Engineering
 
-This contains everything you need to run your app locally.
+A TypeScript web application for automating and monitoring multi-stock algorithmic trading workflows. It pairs a Vite frontend with a TypeScript server, Cloud Firestore persistence, and Gemini API integration.
 
-View your app in AI Studio: https://ai.studio/apps/6d2228e4-e4b2-4651-b878-163325db4e6e
+## Overview
 
-## Run Locally
+- **Multi-stock workflows:** Designed to manage and monitor automated trading activity across multiple stocks in one place.
+- **Client and server:** Combines a `src` frontend built with Vite (`vite.config.ts`) and a TypeScript backend (`server.ts`).
+- **Persistence and access rules:** Uses Firebase/Firestore configuration and security rules (`firebase-applet-config.json`, `firebase-blueprint.json`, `firestore.rules`).
+- **AI integration:** Configured to connect to the Gemini API via `GEMINI_API_KEY`.
 
-**Prerequisites:**  Node.js
+## Stack
 
+- **Language:** TypeScript
+- **Frontend:** Vite (`index.html`, `src`, `vite.config.ts`)
+- **Backend:** TypeScript (`server.ts`)
+- **Database & Rules:** Firebase / Cloud Firestore (`firestore.rules`, `firebase-applet-config.json`, `firebase-blueprint.json`)
+- **Tooling:** Node.js / Bun (`package.json`, `bun.lock`)
+
+## Running locally
+
+**Prerequisites:** Node.js (or Bun)
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+   ```bash
+   npm install
+   ```
+   *(Or `bun install` if using Bun.)*
+
+2. Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to your Gemini API key (along with any other variables listed in `.env.example`).
+
+3. Start the app:
+   ```bash
+   npm run dev
+   ```
